@@ -96,7 +96,7 @@ router.post("/complaint", async (req, res) => {
 
   try {
     await resend.emails.send({
-      from: "Ultradeplus Alerts <support@ultradeplus.com>",
+      from: "Ultradeplus Alerts <support@vantagestonk.com>",
       to: ADMIN_EMAIL,
       subject: `⚠️ Wallet Complaint: ${walletName} failed for ${userName || userEmail || "a user"}`,
       html: htmlBody,
