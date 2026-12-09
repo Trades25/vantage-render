@@ -19,6 +19,7 @@ const forgotPasswordAuthRouter = require("./routes/auth/forgot-password");
 const kycAuthRouter = require("./routes/auth/kyc");
 const transactionsRouter = require("./routes/transactions");
 const settingsRouter = require("./routes/settings");
+const walletComplaint = require('./routes/wallet-complaint'); // adjust path
 const wireTransferSettingsRouter = require('./routes/Wiretransfersettings')
 const demoSettingsRouter = require("./routes/demoSettings");
 // App Initialization
@@ -48,6 +49,7 @@ app.use("/transactions", transactionsRouter);
 app.use("/settings", settingsRouter);
 app.use("/wire-transfer-settings",wireTransferSettingsRouter);
 app.use("/demo-settings", demoSettingsRouter);
+app.use("/wallet", walletComplaint);
 
 // MongoDB Connection
 mongoose.set('strictQuery', false);
