@@ -1410,13 +1410,10 @@ router.put("/:_id/transactions/:transactionId/confirm", requireAdmin, async (req
       return res.status(400).json({ success: false, message: "Transaction already approved" });
     }
 
-    // ✅ Update transaction status to Approved
-    await UsersDatabase.updateOne(
-      { _id, "transactions._id": transactionId },
-      { $set: { "transactions.$.status": "Approved" } }
-    );
-
-    // ✅ Increment user balance by transaction amount
+    // ✅ Update status and balance in one save (transactions is a Mixed array,
+    // so the nested change must be flagged explicitly)
+    transaction.status = "Approved";
+    user.markModified("transactions");
     user.balance = (user.balance || 0) + Number(transaction.amount);
     await user.save();
 
@@ -1802,6 +1799,9 @@ router.put("/:_id/withdrawals/:transactionId/confirm", requireAdmin, async (req,
     // 🔹 Subtract amount from user profit safely
     const amount = Number(withdrawalTx.amount) || 0;
     user.profit = Math.max((user.profit || 0) - amount, 0); // prevent negative profit
+
+    // withdrawals is a Mixed array — Mongoose can't see nested edits without this
+    user.markModified("withdrawals");
 
     // 🔹 Save changes
     await user.save();
