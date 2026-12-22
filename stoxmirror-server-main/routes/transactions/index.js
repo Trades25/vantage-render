@@ -1938,40 +1938,49 @@ router.post("/:_id/profit/adjust", requireAdmin, async function (req, res) {
     return res.status(400).json({ success: false, message: "amount must be a positive number" });
   }
 
+  // One atomic pipeline update: MongoDB itself converts the stored profit to a
+  // number (old records may hold it as a string like "500", or null/missing),
+  // applies the change, and appends the history entry with the real
+  // before/after values. No read-then-write race, no retries.
+  const delta = type === "add" ? amt : -amt;
+  const lit = (v) => ({ $literal: v }); // keep user text like "$x" from being read as a field path
+
   try {
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const user = await UsersDatabase.findById(_id).select("profit");
-      if (!user) {
-        return res.status(404).json({ success: false, message: "user not found" });
-      }
+    const updated = await UsersDatabase.findOneAndUpdate(
+      { _id },
+      [
+        { $set: { __pBefore: { $convert: { input: "$profit", to: "double", onError: 0, onNull: 0 } } } },
+        { $set: { profit: { $max: [0, { $add: ["$__pBefore", delta] }] } } },
+        {
+          $set: {
+            profitHistory: {
+              $concatArrays: [
+                { $cond: [{ $isArray: "$profitHistory" }, "$profitHistory", []] },
+                [{
+                  _id: lit(uuidv4()),
+                  type: lit(type),
+                  amount: lit(amt),
+                  note: lit(String(note || "")),
+                  before: "$__pBefore",
+                  after: "$profit",
+                  admin: lit((req.admin && req.admin.email) || null),
+                  date: lit(new Date().toISOString()),
+                }],
+              ],
+            },
+          },
+        },
+        { $unset: "__pBefore" },
+      ],
+      { new: true, projection: { profit: 1, profitHistory: { $slice: -1 } } }
+    ).lean();
 
-      const stored = user.profit;
-      const before = Number(stored || 0);
-      const after = type === "add" ? before + amt : Math.max(0, before - amt);
-
-      const entry = {
-        _id: uuidv4(),
-        type,
-        amount: amt,
-        note: note || "",
-        before,
-        after,
-        admin: req.admin && req.admin.email,
-        date: new Date().toISOString(),
-      };
-
-      const updated = await UsersDatabase.findOneAndUpdate(
-        { _id, profit: stored === undefined ? null : stored },
-        { $set: { profit: after }, $push: { profitHistory: entry } },
-        { new: true }
-      );
-
-      if (updated) {
-        return res.status(200).json({ success: true, before, after, entry });
-      }
-      // profit changed between read and write — re-read and try again
+    if (!updated) {
+      return res.status(404).json({ success: false, message: "user not found" });
     }
-    return res.status(409).json({ success: false, message: "Profit is being updated elsewhere, try again" });
+
+    const entry = updated.profitHistory[updated.profitHistory.length - 1];
+    return res.status(200).json({ success: true, before: entry.before, after: entry.after, entry });
   } catch (error) {
     console.error("Profit adjust error:", error);
     return res.status(500).json({ success: false, message: "Failed to adjust profit" });

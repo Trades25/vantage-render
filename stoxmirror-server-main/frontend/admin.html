@@ -3395,7 +3395,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
     } catch(e){
       console.error("Profit update failed", e);
-      Swal.fire({icon:"error", title:"Failed", text:"Could not update profit. Check console."});
+      const msg = (e && e.responseJSON && e.responseJSON.message) || (e && e.status ? `HTTP ${e.status}` : "Network error");
+      Swal.fire({icon:"error", title:"Failed", text:`Could not update profit: ${msg}`});
     }
   }
 
